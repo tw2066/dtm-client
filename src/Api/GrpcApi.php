@@ -10,10 +10,6 @@ namespace DtmClient\Api;
 
 use DtmClient\Constants\Operation;
 use DtmClient\Constants\Protocol;
-use DtmClient\Constants\Result;
-use DtmClient\Exception\FailureException;
-use DtmClient\Exception\OngingException;
-use DtmClient\Exception\RequestException;
 use DtmClient\Exception\UnsupportedException;
 use DtmClient\Grpc\GrpcClient;
 use DtmClient\Grpc\GrpcClientManager;
@@ -90,16 +86,7 @@ class GrpcApi implements ApiInterface
         $client = $this->grpcClientManager->getClient($hostname);
 
         [$reply, $status, $response] = $client->invoke($method, $requestBranch->grpcArgument, $requestBranch->grpcDeserialize, $requestBranch->grpcMetadata, $requestBranch->grpcOptions);
-
-        if (Result::ONGOING_STATUS == $status) {
-            throw new OngingException();
-        }
-        if (Result::FAILURE_STATUS == $status) {
-            throw new FailureException();
-        }
-        if ($status !== Result::OK_STATUS) {
-            throw new RequestException($reply->serializeToString(), $status);
-        }
+        GrpcClient::assertGrpcStatus($reply, (int) $status);
 
         return [$reply, $status, $response];
     }
@@ -113,6 +100,7 @@ class GrpcApi implements ApiInterface
         isset($body['bin_payloads']) && $request->setBinPayloads($body['bin_payloads']);
         isset($body['query_prepared']) && $request->setQueryPrepared($body['query_prepared']);
         isset($body['steps']) && $request->setSteps(json_encode($body['steps']));
+        isset($body['rollback_reason']) && $request->setRollbackReason((string) $body['rollback_reason']);
         $dtmTransOptions = $this->transferToTransOptions($body);
         $dtmTransOptions && $request->setTransOptions($dtmTransOptions);
         return $request;
@@ -120,7 +108,15 @@ class GrpcApi implements ApiInterface
 
     protected function transferToTransOptions(array $body): ?DtmTransOptions
     {
-        if (! isset($body['wait_result'], $body['timeout_to_fail'], $body['retry_interval'], $body['passthrough_headers'], $body['branch_headers'])) {
+        if (
+            ! isset($body['wait_result'])
+            && ! isset($body['timeout_to_fail'])
+            && ! isset($body['retry_interval'])
+            && ! isset($body['passthrough_headers'])
+            && ! isset($body['branch_headers'])
+            && ! isset($body['request_timeout'])
+            && ! isset($body['retry_limit'])
+        ) {
             return null;
         }
         $request = new DtmTransOptions();
@@ -129,6 +125,8 @@ class GrpcApi implements ApiInterface
         isset($body['retry_interval']) && $request->setRetryInterval($body['retry_interval']);
         isset($body['passthrough_headers']) && $request->setPassthroughHeaders($body['passthrough_headers']);
         isset($body['branch_headers']) && $request->setBranchHeaders($body['branch_headers']);
+        isset($body['request_timeout']) && $request->setRequestTimeout($body['request_timeout']);
+        isset($body['retry_limit']) && $request->setRetryLimit($body['retry_limit']);
         return $request;
     }
 

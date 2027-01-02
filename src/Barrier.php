@@ -30,9 +30,9 @@ class Barrier
         $this->dbBarrier = $dbBarrier;
     }
 
-    public function call(callable $businessCall)
+    public function call(callable $businessCall, ?string $dbType = null)
     {
-        return $this->getBarrier()->call($businessCall);
+        return $this->getBarrier($dbType)->call($businessCall);
     }
 
     public function barrierFrom(string $transType, string $gid, string $branchId, string $op, ?string $phase2Url = null, ?string $dtm = null)
@@ -70,14 +70,15 @@ class Barrier
         }
     }
 
-    public function queryPrepared(string $transType, string $gid)
+    public function queryPrepared(string $transType, string $gid, ?string $dbType = null)
     {
-        return $this->getBarrier()->queryPrepared($transType, $gid);
+        return $this->getBarrier($dbType)->queryPrepared($transType, $gid);
     }
 
-    protected function getBarrier(): BarrierInterface
+    protected function getBarrier(?string $dbType = null): BarrierInterface
     {
-        switch ($this->config->get('dtm.barrier.db.type', DbType::MySQL)) {
+        $type = $dbType ?: $this->config->get('dtm.barrier.db.type', DbType::MySQL);
+        switch ($type) {
             case DbType::MySQL:
                 return $this->mySqlBarrier;
             case DbType::DB:
@@ -86,6 +87,4 @@ class Barrier
                 throw new UnsupportedException('Barrier DB type is unsupported.');
         }
     }
-
-
 }
