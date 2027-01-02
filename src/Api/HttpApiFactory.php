@@ -25,7 +25,6 @@ class HttpApiFactory
         $baseUri = HttpApi::buildBaseUri($server, $port);
         $defaultOptions = [
             'base_uri' => $baseUri,
-            'http_errors' => false,
         ];
 
         // 禁用 HandlerStackFactory 默认的 RetryMiddleware，避免 HTTP 层隐式重发非幂等分支请求

@@ -80,10 +80,9 @@ class TransContext extends Context
      */
     public static function reset(): void
     {
-        $data = self::getContainer();
-        foreach (array_keys((array) $data) as $key) {
-            if (is_string($key) && str_starts_with($key, TransContext::class . '.')) {
-                static::destroy($key);
+        foreach (self::getContainer() as $key => $value) {
+            if (str_starts_with((string) $key, TransContext::class . '.')) {
+                static::destroy((string) $key);
             }
         }
     }

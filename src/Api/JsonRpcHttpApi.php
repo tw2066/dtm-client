@@ -139,11 +139,8 @@ class JsonRpcHttpApi extends AbstractServiceClient implements ApiInterface
         return $response['result'] ?? null;
     }
 
-    protected function assertJsonRpcResponse(mixed $response): void
+    protected function assertJsonRpcResponse(array $response): void
     {
-        if (! is_array($response)) {
-            throw new RequestException('Invalid JSON-RPC response.');
-        }
         if (Result::isOngoing($response)) {
             throw new OngingException();
         }

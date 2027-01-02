@@ -29,7 +29,7 @@ class GrpcClient extends UniversalGrpcClient
             new GPBEmpty(),
             [DtmGidReply::class, 'decode']
         );
-        $this->assertGrpcStatus($reply, (int) $status);
+        self::assertGrpcStatus($reply, (int) $status);
         if (! $reply instanceof DtmGidReply) {
             throw new GenerateException('Invalid gRPC NewGid response');
         }
@@ -43,11 +43,11 @@ class GrpcClient extends UniversalGrpcClient
             $argument,
             [$replyClass ?: GPBEmpty::class, 'decode']
         );
-        $this->assertGrpcStatus($reply, (int) $status);
+        self::assertGrpcStatus($reply, (int) $status);
         return $reply;
     }
 
-    protected function assertGrpcStatus(mixed $reply, int $status): void
+    public static function assertGrpcStatus(mixed $reply, int $status): void
     {
         if ($status === StatusCode::FAILED_PRECONDITION || $status === Result::ONGOING_STATUS) {
             throw new OngingException();

@@ -119,13 +119,18 @@ class MySqlBarrier implements BarrierInterface
         );
     }
 
-    protected function getBarrierTableName(): string
+    public static function resolveBarrierTableName(?ConfigInterface $config): string
     {
-        $table = (string) ($this->config?->get('dtm.barrier.db.table', 'barrier') ?? 'barrier');
+        $table = (string) ($config?->get('dtm.barrier.db.table', 'barrier') ?? 'barrier');
         if (! preg_match('/^[a-zA-Z0-9_\.]+$/', $table)) {
             throw new InvalidArgumentException(sprintf('Invalid barrier table name: %s', $table));
         }
         return $table;
+    }
+
+    protected function getBarrierTableName(): string
+    {
+        return self::resolveBarrierTableName($this->config);
     }
 
     protected function extractReason(mixed $row): ?string

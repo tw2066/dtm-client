@@ -37,11 +37,6 @@ class Barrier
 
     public function barrierFrom(string $transType, string $gid, string $branchId, string $op, ?string $phase2Url = null, ?string $dtm = null)
     {
-        $this->assertValidParam($transType, 'transType');
-        $this->assertValidParam($gid, 'gid');
-        $this->assertValidParam($branchId, 'branchId');
-        $this->assertValidParam($op, 'op');
-
         TransContext::setTransType($transType);
         TransContext::setGid($gid);
         TransContext::setBranchId($branchId);
@@ -92,13 +87,4 @@ class Barrier
                 throw new UnsupportedException('Barrier DB type is unsupported.');
         }
     }
-
-    protected function assertValidParam(string $value, string $field): void
-    {
-        if (strpbrk($value, "\r\n") !== false) {
-            throw new DtmException(sprintf('Invalid transaction %s containing control characters', $field));
-        }
-    }
-
-
 }

@@ -12,7 +12,6 @@ use DtmClient\Constants\Branch;
 use DtmClient\Constants\Operation;
 use DtmClient\DBSpecial\DBSpecialInterface;
 use DtmClient\DbTransaction\DBTransactionInterface;
-use DtmClient\Exception\InvalidArgumentException;
 use DtmClient\Exception\RuntimeException;
 use Hyperf\Contract\ConfigInterface;
 use PDOException;
@@ -86,17 +85,9 @@ class DtmImp
             $this->dbTransaction->xaExec($this->DBSpecial->getXaSQL('prepare', $xaId));
         } catch (\Throwable $throwable) {
             if (! $ended) {
-                try {
-                    $this->dbTransaction->xaExec($this->DBSpecial->getXaSQL('end', $xaId));
-                } catch (\Throwable) {
-                    // 忽略 XA END 二次异常，继续尝试回滚
-                }
+                $this->tryXaExec('end', $xaId);
             }
-            try {
-                $this->dbTransaction->xaExec($this->DBSpecial->getXaSQL('rollback', $xaId));
-            } catch (\Throwable) {
-                // 回滚失败时不覆盖原始异常
-            }
+            $this->tryXaExec('rollback', $xaId);
             throw $throwable;
         } finally {
             // 释放 XA 独立连接避免 MySQL XA 死锁，不再立即新建闲置连接
@@ -117,10 +108,15 @@ class DtmImp
 
     protected function getBarrierTableName(): string
     {
-        $table = (string) ($this->config?->get('dtm.barrier.db.table', 'barrier') ?? 'barrier');
-        if (! preg_match('/^[a-zA-Z0-9_\.]+$/', $table)) {
-            throw new InvalidArgumentException(sprintf('Invalid barrier table name: %s', $table));
+        return MySqlBarrier::resolveBarrierTableName($this->config);
+    }
+
+    protected function tryXaExec(string $command, string $xaId): void
+    {
+        try {
+            $this->dbTransaction->xaExec($this->DBSpecial->getXaSQL($command, $xaId));
+        } catch (\Throwable) {
+            // 忽略异常清理阶段的二次失败，避免覆盖原始业务异常
         }
-        return $table;
     }
 }

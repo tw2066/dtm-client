@@ -105,7 +105,7 @@ class Result
     protected static function getBodyContents(ResponseInterface $response): ?string
     {
         $stream = $response->getBody();
-        if (class_exists(\Hyperf\HttpMessage\Stream\SwooleStream::class) && $stream instanceof \Hyperf\HttpMessage\Stream\SwooleStream) {
+        if ($stream instanceof \Hyperf\HttpMessage\Stream\SwooleStream) {
             return $stream->getContents();
         }
         if (! $stream->isSeekable()) {
@@ -127,10 +127,7 @@ class Result
         if ($trimmed === '') {
             return false;
         }
-        if ($trimmed === $marker) {
-            return true;
-        }
-        if (str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[')) {
+        if (str_starts_with($trimmed, '{')) {
             $decoded = json_decode($trimmed, true);
             if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
                 return ($decoded['dtm_result'] ?? null) === $marker;

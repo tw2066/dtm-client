@@ -21,6 +21,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
 use Hyperf\Contract\ConfigInterface;
+use Psr\Http\Message\ResponseInterface;
 
 class HttpApi implements ApiInterface
 {
@@ -46,14 +47,7 @@ class HttpApi implements ApiInterface
 
     public function generateGid(): string
     {
-        $url = '/api/dtmsvr/newGid';
-        try {
-            $response = $this->client->get($url, [
-                RequestOptions::HTTP_ERRORS => false,
-            ]);
-        } catch (GuzzleException $exception) {
-            throw new RequestException($exception->getMessage(), $exception->getCode(), $exception);
-        }
+        $response = $this->request('GET', '/api/dtmsvr/newGid');
         $body = $response->getBody()->getContents();
         $responseContent = json_decode($body, true);
         if (! is_array($responseContent) || ($responseContent['dtm_result'] ?? '') !== Result::SUCCESS || empty($responseContent['gid'])) {
@@ -112,7 +106,6 @@ class HttpApi implements ApiInterface
     {
         $dtm = $this->buildDtmBaseUrl() . '/api/dtmsvr';
         $options = [
-            RequestOptions::HTTP_ERRORS => false,
             RequestOptions::QUERY => [
                 'dtm' => $dtm,
                 'gid' => TransContext::getGid(),
@@ -128,11 +121,7 @@ class HttpApi implements ApiInterface
             $options[RequestOptions::QUERY]['phase2_url'] = $requestBranch->phase2Url;
         }
 
-        try {
-            $response = $this->client->request($requestBranch->method, $requestBranch->url, $options);
-        } catch (GuzzleException $exception) {
-            throw new RequestException($exception->getMessage(), $exception->getCode(), $exception);
-        }
+        $response = $this->request($requestBranch->method, $requestBranch->url, $options);
 
         if (Result::isOngoing($response)) {
             throw new OngingException();
@@ -153,45 +142,42 @@ class HttpApi implements ApiInterface
      */
     protected function transCallDtm(string $method, array $body, string $operation, array $query = [])
     {
-        try {
-            $url = sprintf('/api/dtmsvr/%s', $operation);
-            $options = [
-                RequestOptions::HTTP_ERRORS => false,
-                RequestOptions::JSON => $body,
-                RequestOptions::QUERY => $query,
-            ];
-            $requestTimeout = $body['request_timeout'] ?? null;
-            if (is_int($requestTimeout) && $requestTimeout > 0) {
-                $options[RequestOptions::TIMEOUT] = $requestTimeout;
-            }
-            $response = $this->getClient()->request($method, $url, $options);
-            if (! Result::isSuccess($response)) {
-                $message = (string) $response->getBody() ?: $response->getReasonPhrase();
-                throw new RequestException($message, $response->getStatusCode());
-            }
-        } catch (GuzzleException $exception) {
-            throw new RequestException($exception->getMessage(), $exception->getCode(), $exception);
+        $options = [
+            RequestOptions::QUERY => $query,
+        ];
+        if ($method !== 'GET' || ! empty($body)) {
+            $options[RequestOptions::JSON] = $body;
+        }
+        $requestTimeout = $body['request_timeout'] ?? null;
+        if (is_int($requestTimeout) && $requestTimeout > 0) {
+            $options[RequestOptions::TIMEOUT] = $requestTimeout;
+        }
+
+        $response = $this->request($method, sprintf('/api/dtmsvr/%s', $operation), $options);
+        if (! Result::isSuccess($response)) {
+            $message = (string) $response->getBody() ?: $response->getReasonPhrase();
+            throw new RequestException($message, $response->getStatusCode());
         }
         return $response;
     }
 
     protected function transQuery(array $query, string $operation)
     {
+        return $this->transCallDtm('GET', [], $operation, $query);
+    }
+
+    /**
+     * 统一发送 HTTP 请求并关闭 Guzzle http_errors，避免 409/425 绕过 DTM 状态码转换。
+     * @throws RequestException
+     */
+    protected function request(string $method, string $url, array $options = []): ResponseInterface
+    {
+        $options[RequestOptions::HTTP_ERRORS] = false;
         try {
-            $url = sprintf('/api/dtmsvr/%s', $operation);
-            $response = $this->getClient()->get($url, [
-                RequestOptions::HTTP_ERRORS => false,
-                RequestOptions::QUERY => $query,
-            ]);
-            if (! Result::isSuccess($response)) {
-                $message = (string) $response->getBody() ?: $response->getReasonPhrase();
-                throw new RequestException($message, $response->getStatusCode());
-            }
+            return $this->getClient()->request($method, $url, $options);
         } catch (GuzzleException $exception) {
             throw new RequestException($exception->getMessage(), $exception->getCode(), $exception);
         }
-
-        return $response;
     }
 
     public static function buildBaseUri(string $server, mixed $port, string $defaultScheme = Protocol::HTTP): string

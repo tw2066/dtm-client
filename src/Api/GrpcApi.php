@@ -10,19 +10,13 @@ namespace DtmClient\Api;
 
 use DtmClient\Constants\Operation;
 use DtmClient\Constants\Protocol;
-use DtmClient\Constants\Result;
-use DtmClient\Exception\FailureException;
-use DtmClient\Exception\OngingException;
-use DtmClient\Exception\RequestException;
 use DtmClient\Exception\UnsupportedException;
 use DtmClient\Grpc\GrpcClient;
 use DtmClient\Grpc\GrpcClientManager;
 use DtmClient\Grpc\Message\DtmBranchRequest;
 use DtmClient\Grpc\Message\DtmRequest;
 use DtmClient\Grpc\Message\DtmTransOptions;
-use Google\Protobuf\Internal\Message;
 use Hyperf\Contract\ConfigInterface;
-use Hyperf\Grpc\StatusCode;
 
 class GrpcApi implements ApiInterface
 {
@@ -92,25 +86,7 @@ class GrpcApi implements ApiInterface
         $client = $this->grpcClientManager->getClient($hostname);
 
         [$reply, $status, $response] = $client->invoke($method, $requestBranch->grpcArgument, $requestBranch->grpcDeserialize, $requestBranch->grpcMetadata, $requestBranch->grpcOptions);
-
-        // 对齐官方 dtmgrpc：FailedPrecondition(9) 为 ONGOING，Aborted(10) 为 FAILURE（旧版 Aborted + ONGOING 消息为 ONGOING）
-        // 同时向下兼容旧 PHP 客户端可能返回的 425 / 409
-        if ($status === StatusCode::FAILED_PRECONDITION || $status === Result::ONGOING_STATUS) {
-            throw new OngingException();
-        }
-        if ($status === StatusCode::ABORTED) {
-            if (is_string($reply) && str_contains($reply, Result::ONGOING)) {
-                throw new OngingException();
-            }
-            throw new FailureException();
-        }
-        if ($status === Result::FAILURE_STATUS) {
-            throw new FailureException();
-        }
-        if ($status !== Result::OK_STATUS) {
-            $message = $reply instanceof Message ? $reply->serializeToString() : (string) $reply;
-            throw new RequestException($message, $status);
-        }
+        GrpcClient::assertGrpcStatus($reply, (int) $status);
 
         return [$reply, $status, $response];
     }
